@@ -789,8 +789,9 @@ class MainWindow(QMainWindow):
         self.hist_client_edit.setPlaceholderText("Покупатель - номер телефона / ФИО")
 
         self.hist_date_edit = QLineEdit()
-        self.hist_date_edit.setPlaceholderText("Дата (ДД.ММ.ГГГГ)")
-        self.hist_date_edit.setFixedWidth(180)
+        self.hist_date_edit.setPlaceholderText("Дата или период (ДД.ММ.ГГГГ - ДД.ММ.ГГГГ)")
+        self.hist_date_edit.setMinimumWidth(250)
+        self.hist_date_edit.returnPressed.connect(self.load_sales_history)
 
         bottom_filters.addWidget(self.hist_client_edit, stretch=1)
         bottom_filters.addWidget(self.hist_date_edit)

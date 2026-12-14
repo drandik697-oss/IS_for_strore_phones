@@ -1,6 +1,30 @@
-import psycopg2
+import psycopg2, re
 from psycopg2.extras import RealDictCursor
+from datetime import datetime, time
 
+# hазбираем строку даты или периода в формате ДД.ММ.ГГГГ или ДД.ММ.ГГГГ - ДД.ММ.ГГГГ
+def _parse_date_range(date_str):
+    raw = (date_str or "").strip()
+    if not raw:
+        return None
+
+    parts = [p.strip() for p in re.split(r"\s*[-–—]\s*", raw) if p.strip()]
+    if len(parts) == 1:
+        dt = datetime.strptime(parts[0], "%d.%m.%Y")
+        start_dt = datetime.combine(dt.date(), time.min)
+        end_dt = datetime.combine(dt.date(), time.max)
+        return start_dt, end_dt
+
+    if len(parts) == 2:
+        start_base = datetime.strptime(parts[0], "%d.%m.%Y")
+        end_base = datetime.strptime(parts[1], "%d.%m.%Y")
+        start_dt = datetime.combine(start_base.date(), time.min)
+        end_dt = datetime.combine(end_base.date(), time.max)
+        if start_dt > end_dt:
+            raise ValueError("Начальная дата периода не может быть больше конечной")
+        return start_dt, end_dt
+
+    raise ValueError("Укажите дату в формате ДД.ММ.ГГГГ или период ДД.ММ.ГГГГ - ДД.ММ.ГГГГ")
 
 class Database:
     # параметры на подклбчения к БД
@@ -13,7 +37,7 @@ class Database:
             "password": password,
         }
         self.conn = None
-
+    
     # открываем соединение
     def connect(self):
         if self.conn is None or self.conn.closed:
@@ -296,6 +320,7 @@ class Database:
             raise
 
     # получаем историю проданных товаров с фильтрами по товару, категории, клиенту и дате
+    # Получаем историю проданных товаров с фильтрами по товару, категории, клиенту и дате/периоду
     def get_sales_history(self, product_query="", category_id=None, client_query="", date_str=""):
         sql = """
             SELECT si.id, s.id AS sale_id, p.sku, p.name,
@@ -322,8 +347,9 @@ class Database:
             pattern = f"{client_query.strip()}%"
             params.extend([pattern, pattern])
         if date_str.strip():
-            sql += " AND TO_CHAR(s.sale_date, 'DD.MM.YYYY') = %s"
-            params.append(date_str.strip())
+            start_dt, end_dt = _parse_date_range(date_str)
+            sql += " AND s.sale_date BETWEEN %s AND %s"
+            params.extend([start_dt, end_dt])
 
         sql += " ORDER BY s.sale_date DESC, si.id"
         return self._fetchall(sql, params)
